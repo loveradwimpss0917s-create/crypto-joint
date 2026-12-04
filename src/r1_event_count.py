@@ -23,7 +23,7 @@ H_HOURS, C_HOURS = 5, 24
 START, END_MONTH = (2020, 1), (2024, 6)
 SEAL_MS = int(datetime(2024, 7, 1, tzinfo=timezone.utc).timestamp() * 1000)  # first sealed ms
 HOUR_MS = 3_600_000
-URL = "https://data.binance.vision/data/futures/um/monthly/klines/{s}/1h/{s}-1h-{y}-{m:02d}.zip"
+URL = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/futures/um/monthly/klines/{s}/1h/{s}-1h-{y}-{m:02d}.zip"
 
 
 def months():
