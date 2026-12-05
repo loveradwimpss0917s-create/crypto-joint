@@ -12,7 +12,10 @@ Approved procedure (results/T-007-verdict.md §2, Issue #14 method declaration):
 Usage: python3 -I src/v1_event_count.py
 """
 import csv
+import http.client
 import io
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from collections import Counter
@@ -42,12 +45,25 @@ def to_ms(raw):
     return t // 1000 if t > 10**14 else t  # spot files switched to microseconds in 2025; guard anyway
 
 
+def fetch(url):
+    """Download with up to 4 retries on transient network errors (no change to what is read)."""
+    for attempt in range(5):
+        try:
+            return urllib.request.urlopen(url, timeout=120).read()
+        except urllib.error.HTTPError:
+            raise  # 404 etc. handled by caller; never retried
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
+            if attempt == 4:
+                raise
+            time.sleep(2 ** attempt)
+
+
 def load_qv(kind, sym):
     """Return {day_open_ms: quote_volume} using columns 0 and 7 only."""
     out = {}
     for y, m in months():
         try:
-            raw = urllib.request.urlopen(URLS[kind].format(s=sym, y=y, m=m), timeout=120).read()
+            raw = fetch(URLS[kind].format(s=sym, y=y, m=m))
         except urllib.error.HTTPError as e:
             if e.code == 404:  # not listed yet in that month
                 continue
