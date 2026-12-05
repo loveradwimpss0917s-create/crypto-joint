@@ -1,0 +1,8 @@
+as-of (取得日時): 2026-12-05 15:03 UTC
+ETH	Ethereum	最初の日付 2017-09-27
+BNB	BSC	最初の日付 2020-10-30
+SOL	Solana	最初の日付 2021-03-17
+AVAX	Avalanche	最初の日付 2021-02-02
+TRX	Tron	最初の日付 2020-04-03
+NEAR	Near	最初の日付 2021-08-20
+ADA	Cardano	最初の日付 2022-01-02
