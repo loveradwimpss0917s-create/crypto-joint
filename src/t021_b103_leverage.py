@@ -43,10 +43,17 @@ import numpy as np
 import pandas as pd
 
 # ---- BingX の公開値 (固定時に転記。転記した値は後で変えない) ----
-MMR_SOURCE = None        # 例: "https://bingx.com/... (取得 2026-12-xx)"
-MMR = {}                 # 銘柄 → 最下段の維持証拠金率 (例: {"BTC": 0.004, ...})。全 20 銘柄が必要
-MMR_DEFAULT = None       # 個別の値がない銘柄に使う値 (使った場合は結果に明記する)
-LIQ_FEE = None           # 清算手数料 (名目に対する率)。BingX に別の清算手数料がない場合は、決済の taker 手数料 0.0005 を使う
+# 出典: もちが BingX 公式の維持証拠金率表で確認し Issue #39 に転記した値 (取得日 2026-12-06)、
+#       https://bingx.com/en/tradeInfo/perpetual/maintenance-margin-ratio/{銘柄}-USDT 。第 1 段階、維持証拠金額は全銘柄 0。
+#       清算手数料は taker 0.05% (Issue #40 のもちの補完情報、取得日 2026-12-06)。
+MMR_SOURCE = "BingX 公式 維持証拠金率表 第 1 段階 (取得日 2026-12-06、Issue #39 もち転記)"
+MMR = {"BTC": 0.0010, "ETH": 0.0017, "SOL": 0.0017, "BNB": 0.0025, "XRP": 0.0017, "ADA": 0.0017,
+       "DOGE": 0.0017, "LINK": 0.0017, "AVAX": 0.0025, "DOT": 0.0017, "LTC": 0.0025, "BCH": 0.0025,
+       "ETC": 0.006333, "TRX": 0.0025, "XLM": 0.0017,
+       "EOS": 0.006333,  # 公式表なし (BingX 無期限先物に上場なし)。もちの指定で表の最大値を保守的に代用 (結果に明記)
+       "ATOM": 0.006333, "NEAR": 0.0025, "UNI": 0.0025, "FIL": 0.0063}
+MMR_DEFAULT = None       # 全 20 銘柄を個別に転記したので使わない
+LIQ_FEE = 0.0005         # 清算手数料 = taker 0.05%
 
 COINS = ["BTC", "ETH", "BNB", "XRP", "ADA", "DOGE", "SOL", "LINK", "AVAX", "DOT", "LTC",
          "BCH", "ETC", "TRX", "XLM", "EOS", "ATOM", "NEAR", "UNI", "FIL"]
@@ -285,6 +292,7 @@ def main():
     if MMR_SOURCE is None or LIQ_FEE is None or (MMR_DEFAULT is None and set(MMR) != set(COINS)):
         raise SystemExit("BingX の維持証拠金率・清算手数料が未転記 — 本番は実行しない")
     print(f"\n維持証拠金率の出典: {MMR_SOURCE}; 清算手数料 {LIQ_FEE}")
+    print("EOS は公式表に値がないため、表の最大値 0.6333% を代用 (もちの指定)")
     out = {}
     for lev in LEVERAGES:
         wk, ev, dy = run(kl, fr, sig, lev, True, cache)
