@@ -10,7 +10,8 @@
     受信直後に 2024-06-30 より後の行を破棄し、その前に値・件数を使う処理を挟まない。
     形式が想定外ならエラー終了 (メッセージに値・件数を含めない)。
 
-実行: python3 -I src/z1_backtest.py [週ごとの記録の出力先 CSV]
+実行: python3 -I src/z1_backtest.py [本体の週ごとの記録の出力先 CSV]
+台地 (L=24/36) の週ごとの記録は results/Z1-weeks-L24.csv / results/Z1-weeks-L36.csv に保存する。
 """
 import csv
 import datetime as dt
@@ -273,6 +274,8 @@ def main():
     print(f"重なり F1 BTC (共通 {len(j)} 週): 相関 {j.Z1.corr(j.F1):.3f}; MaxDD Z1 {mdd(j.Z1)*100:.2f}% / F1 {mdd(j.F1)*100:.2f}% / "
           f"50/50 {mdd(0.5*j.Z1+0.5*j.F1)*100:.2f}% / Z1 50%+現金 {mdd(0.5*j.Z1)*100:.2f}% / F1 50%+現金 {mdd(0.5*j.F1)*100:.2f}%")
     base.to_csv(sys.argv[1] if len(sys.argv) > 1 else "results/Z1-weeks.csv")
+    for L in PLATEAU:  # T-015 手順 1: 台地の週次記録も保存する (計算は変えない)
+        res[L].to_csv(f"results/Z1-weeks-L{L}.csv")
 
 
 if __name__ == "__main__":
