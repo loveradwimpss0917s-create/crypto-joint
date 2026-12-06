@@ -1,0 +1,98 @@
+# 1 回目 (承認版 e126bd7、2026-12-05 20:34〜22:15 UTC): データ取得中にエラー終了。成績の計算前
+Traceback (most recent call last):
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 379, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 314, in main
+    spot, fut, fr = load(cache)
+                    ~~~~^^^^^^^
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 145, in load
+    res = list(ex.map(lambda j: month_rows(*j, cache), jobs))
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 625, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 318, in _result_or_cancel
+    return fut.result(timeout)
+           ~~~~~~~~~~^^^^^^^^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 453, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 402, in __get_result
+    raise self._exception
+  File "/usr/local/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 145, in <lambda>
+    res = list(ex.map(lambda j: month_rows(*j, cache), jobs))
+                                ~~~~~~~~~~^^^^^^^^^^^
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 107, in month_rows
+    raw = get(URLS[kind].format(s=sym, y=y, m=m))
+  File "/home/user/crypto-joint/src/x1_backtest.py", line 60, in get
+    return urllib.request.urlopen(url, timeout=120).read()
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/urllib/request.py", line 189, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/urllib/request.py", line 489, in open
+    response = self._open(req, data)
+  File "/usr/local/lib/python3.13/urllib/request.py", line 506, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/local/lib/python3.13/urllib/request.py", line 466, in _call_chain
+    result = func(*args)
+  File "/usr/local/lib/python3.13/urllib/request.py", line 1379, in https_open
+    return self.do_open(http.client.HTTPSConnection, req,
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        context=self._context)
+                        ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/urllib/request.py", line 1331, in do_open
+    h.request(req.get_method(), req.selector, req.data, headers,
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+              encode_chunked=req.has_header('Transfer-encoding'))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/http/client.py", line 1386, in request
+    self._send_request(method, url, body, headers, encode_chunked)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/http/client.py", line 1397, in _send_request
+    self.putrequest(method, url, **skips)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/http/client.py", line 1235, in putrequest
+    self._output(self._encode_request(request))
+                 ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/usr/local/lib/python3.13/http/client.py", line 1315, in _encode_request
+    return request.encode('ascii')
+           ~~~~~~~~~~~~~~^^^^^^^^^
+UnicodeEncodeError: 'ascii' codec can't encode characters in position 56-59: ordinal not in range(128)
+
+# 2 回目 (取得の修正 9a78c5b、再承認済み、2026-12-06 07:02〜07:09 UTC)
+Sun Dec  6 07:02:47 UTC 2026
+| L | U | 区分 | 週数 | 平均ネット (bp/週) | t | 勝率 | 価格 − コスト (bp) | 5 分割 | 合計 | MaxDD | 最悪週 | Sharpe (×√52) | 期間 | 取引しなかった週 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 30 | 30 | 本体 | 308 | -18.83 | -0.70 | 44.5% | -17.80 | 2/5 (-81.8 / +55.6 / +59.1 / -86.6 / -41.9) | -60.0% | -69.9% | -20.78% (2021-10-26) | -0.29 | 2018-07-17〜2024-06-18 | 2 |
+| 24 | 30 | 台地 | 310 | -7.32 | -0.27 | 47.4% | -7.21 | 2/5 (-84.5 / +88.0 / +33.9 / -48.5 / -25.4) | -44.1% | -64.6% | -16.82% (2021-04-06) | -0.11 | 2018-07-10〜2024-06-18 | 1 |
+| 36 | 30 | 台地 | 307 | -12.92 | -0.49 | 44.3% | -11.24 | 2/5 (-51.6 / +87.0 / +2.4 / -13.0 / -90.5) | -50.6% | -69.0% | -10.70% (2024-04-09) | -0.20 | 2018-07-24〜2024-06-18 | 2 |
+| 30 | 24 | 台地 | 309 | +11.47 | 0.37 | 45.3% | +12.28 | 2/5 (-102.9 / +63.4 / +207.2 / -53.5 / -58.0) | -5.8% | -57.4% | -18.23% (2020-11-17) | 0.15 | 2018-07-17〜2024-06-18 | 1 |
+| 30 | 36 | 台地 | 309 | -1.13 | -0.04 | 44.3% | -1.61 | 3/5 (-68.4 / +68.9 / +57.1 / +20.2 / -84.8) | -31.8% | -53.0% | -12.00% (2021-10-19) | -0.02 | 2018-07-17〜2024-06-18 | 1 |
+
+分解 (bp/週): 価格 -11.12 / FR -1.03 / コスト 6.69
+
+期間を分けた成績 (README ルール 8):
+- 2018-01〜2019-12: 週数 76、平均ネット -54.86 bp、t -1.37、価格 − コスト -54.86 bp、価格 -50.75 / FR +0.00 / コスト 4.11
+- 2020-01〜2024-06: 週数 232、平均ネット -7.03 bp、t -0.21、価格 − コスト -5.67 bp、価格 +1.87 / FR -1.36 / コスト 7.53
+
+脚別 (bp/週、名目への寄与) と実現ボラティリティ (診断):
+- long: 価格 +14.07 / FR -7.87 / コスト 4.80 / ネット +1.41; 寄与の週次標準偏差 685.7 bp (年率 49.4%); 名目 1 あたりの週次標準偏差 13.92% (年率 100.4%); 実際の β +0.477
+- short: 価格 -25.19 / FR +6.84 / コスト 1.89 / ネット -20.24; 寄与の週次標準偏差 590.7 bp (年率 42.6%); 名目 1 あたりの週次標準偏差 11.27% (年率 81.3%); 実際の β -0.476
+- 合計: 実際の β (週次ネット対 BTC) -0.001
+
+k: 平均 0.976、最小 0.000、最大 2.000; 上限 2 に当たった週 3、ショート脚の β ≤ 0 で k=2 の週 0、ロング脚の β ≤ 0 で k=0 の週 3
+現物で代用した脚の割合 (2018-01〜2019-12): 100.0%
+現物で代用した脚の割合 (2020-01〜2024-06): 9.5%
+上場廃止で手仕舞った件数: 2
+ユニバースの銘柄数: 平均 28.6、最小 16.0、U 未満の週 39
+
+年別: {2018: {'n': 23, 'mean_bp': np.float64(-36.82), 'total': np.float64(-10.03)}, 2019: {'n': 53, 'mean_bp': np.float64(-62.69), 'total': np.float64(-30.17)}, 2020: {'n': 52, 'mean_bp': np.float64(19.61), 'total': np.float64(2.24)}, 2021: {'n': 51, 'mean_bp': np.float64(94.97), 'total': np.float64(44.8)}, 2022: {'n': 52, 'mean_bp': np.float64(-99.46), 'total': np.float64(-42.49)}, 2023: {'n': 52, 'mean_bp': np.float64(-21.47), 'total': np.float64(-12.65)}, 2024: {'n': 25, 'mean_bp': np.float64(-48.21), 'total': np.float64(-14.33)}}
+
+重なり B1-03 (共通 227 週): 相関 -0.065; MaxDD X1 -69.90% / B1-03 -32.38% / 50/50 -40.70% / X1 50%+現金 -42.91% / B1-03 50%+現金 -17.41%
+重なり F1 BTC (共通 232 週): 相関 0.265; MaxDD X1 -69.90% / F1 -0.98% / 50/50 -39.70% / X1 50%+現金 -42.91% / F1 50%+現金 -0.49%
+exit=0
+Sun Dec  6 07:09:21 UTC 2026
