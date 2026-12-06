@@ -104,7 +104,7 @@ def month_rows(kind, sym, y, m, cache):
         with open(p, "rb") as f:
             return pickle.load(f)
     try:
-        raw = get(URLS[kind].format(s=sym, y=y, m=m))
+        raw = get(URLS[kind].format(s=urllib.parse.quote(sym), y=y, m=m))
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
@@ -140,7 +140,10 @@ def load(cache):
     with cf.ThreadPoolExecutor(8) as ex:
         mlist = dict(zip(syms, ex.map(spot_months, syms)))
     jobs = [("spot", s, y, m) for s in syms for (y, m) in mlist[s]]
-    jobs += [(k, s, y, m) for s in syms for k in ("fut", "fr") for (y, m) in months((2019, 9))]
+    # 先物・FR は、2024-06 までに現物の日足があるペア (ユニバースに入りうるもの) だけ取得する。
+    # ユニバースは現物だけで決まり、先物・FR はユニバースの銘柄にしか使わないので、結果は変わらない。
+    # (T-020 実行 1 回目の修正: 2024-07 以降に上場した、名前に ASCII 以外の文字を含むペアの URL でエラー終了したため)
+    jobs += [(k, s, y, m) for s in syms if mlist[s] for k in ("fut", "fr") for (y, m) in months((2019, 9))]
     with cf.ThreadPoolExecutor(8) as ex:
         res = list(ex.map(lambda j: month_rows(*j, cache), jobs))
     by = {}
