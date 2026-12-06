@@ -243,7 +243,9 @@ def mdd(e):
 
 
 def monthly(eq):
-    m = eq.resample("ME").last()
+    e = eq.copy()
+    e.index = e.index - DAY  # 索引 T は T の 0:00 時点 (= 前日の終わり) の値。前日の日付に付け替えてから暦の月末をとる
+    m = e.resample("ME").last()
     m = pd.concat([pd.Series([E0], index=[m.index[0] - pd.offsets.MonthEnd(1)]), m])
     return m.pct_change().dropna()
 
@@ -289,15 +291,16 @@ def weekly_from_daily(eq, tuesdays):
 def main():
     cache = sys.argv[1]
     data, info = lc.load(cache)
+    for p in [BASE] + PLATEAU:  # 損益の計算・FR の取得の前に、シグナルの判定が件数確認 (T-024、承認済み) と同じであることを確かめる
+        for s in COINS:
+            ev, _ = lc.count(data[s], s, p)
+            a = ev[["side", "day", "kind"]].astype(str).sort_values(["side", "day"]).values.tolist()
+            b = signals(data[s], s, p)[["side", "day", "kind"]].astype(str).sort_values(["side", "day"]).values.tolist()
+            assert a == b, f"シグナルが件数確認と一致しない: {s} {p}"
     fr = load_fr(cache, info)
     res = {}
     for p in [BASE] + PLATEAU:
         sig, t = trades_for(data, info, fr, p)
-        for s in COINS:  # シグナルの判定が件数確認 (T-024、承認済み) と同じであることを確かめる
-            ev, _ = lc.count(data[s], s, p)
-            a = ev[["side", "day", "kind"]].astype(str).sort_values(["side", "day"]).values.tolist()
-            b = sig[sig.coin == s][["side", "day", "kind"]].astype(str).sort_values(["side", "day"]).values.tolist()
-            assert a == b, f"シグナルが件数確認と一致しない: {s} {p}"
         t, eq, ruined = account(t, data)
         res[tuple(p.values())] = (p, sig, t, eq, ruined)
     print("## 合格条件と主要な項目 (トレードごとの bp は名目に対する値。月次・DD は日次の評価額)")
