@@ -160,7 +160,7 @@ def count(df, s, p):
                 stop = r.h + m * w if side == "short" else r.l - m * w
                 d = abs(r.next_open - stop) / r.next_open
                 rec.update(d=d, too_wide=bool(d >= 1 / LEV - MMR[s]),
-                           sealed=bool(pd.isna(r.next_start) or r.next_start + pd.Timedelta(minutes=H) > SEAL))
+                           sealed=bool(pd.isna(r.next_start) or r.next_start + pd.Timedelta(minutes=H) >= SEAL))
             out.append(rec)
     ev = pd.DataFrame(out)
     sig = ev[(ev.kind == "signal")].copy()
