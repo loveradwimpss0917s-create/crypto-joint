@@ -42,6 +42,7 @@ SLEEP = 0.25          # 公開 RPC への負荷を抑える (1 秒に 4 件ま�
 MAX_RETRY = 5
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
 TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
+MIN_BUY_SOL = 0.01  # 支払いがこれ未満の「買い」は売買以外 (エアドロップ・送金の受け取りを除く。もちの判定 results/T-029-rpc-reader-verdict.md)。売りには下限なし
 
 
 def rpc(method, params):
@@ -127,6 +128,8 @@ def classify(tx, wallet):
         return "other", None, sol, 0.0
     mint, q = next(iter(moved.items()))
     if q > 0 and sol < 0:
+        if -sol < MIN_BUY_SOL:
+            return "other", mint, sol, q
         return "buy", mint, sol, q
     if q < 0 and sol > 0:
         return "sell", mint, sol, q
@@ -185,7 +188,7 @@ def main():
         all_rows += rows
     cols = ["trade_id", "mode", "source", "exit_style", "token", "source_buy_time", "source_buy_price",
             "our_buy_time", "our_buy_price", "close_time", "source_sell_price", "our_sell_price",
-            "exit_reason", "notes"]
+            "exit_reason", "notes", "buy_sol", "sell_sol"]   # buy_sol・sell_sol は紙なので空 (集計スクリプトとの互換のため)
     pd.DataFrame(all_rows, columns=cols).to_csv(out_csv, index=False)
     print(f"\n手仕舞い済みの紙の記録 {len(all_rows)} 件 → {out_csv}")
 
