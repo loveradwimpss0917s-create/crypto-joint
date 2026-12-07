@@ -1,0 +1,193 @@
+"""【Claude】T-029 候補ウォレットの売買を公開 Solana RPC から読み取り、紙のコピーの記録 (exit_style=source) を作る。
+
+根拠: Issue #72 (kinoko の判断 2026-12-08: 公開 Solana RPC からの自動読み取りを採用)、
+      docs/T-029-paper-start-rev1.md (履歴から全件、入口・出口は候補の実際の売買価格)。
+
+- 読み取り専用。秘密鍵・署名・送信は一切しない。使う RPC メソッドは getSignaturesForAddress と getTransaction だけ。
+- 接続先: https://api.mainnet-beta.solana.com (キーなし・公開)。
+- 数え始め: START (PR #77 のマージ時刻 2026-12-07 15:11:59 UTC) 以降のブロック時刻の取引だけ。
+- 取得した取引の JSON はキャッシュ (引数のディレクトリ) に保存し、2 回目以降は取り直さない。記録は毎回キャッシュから作り直す (決定的)。
+
+売買の判定 (1 取引ごと、候補ウォレットの残高の変化から):
+- SOL の変化 = ウォレットの lamports の変化 + ウォレットが持つ WSOL の変化 (手数料込み)。
+- SOL・WSOL 以外のミントで、ウォレットの残高が変わったものがちょうど 1 つの取引だけを売買として扱う。
+  - そのミントが増え、SOL が減った → 買い。価格 = 減った SOL ÷ 増えたトークンの量 (SOL 建て、手数料込み)
+  - そのミントが減り、SOL が増えた → 売り。価格 = 増えた SOL ÷ 減ったトークンの量
+  - それ以外 (送金、USDC 建ての売買、複数ミント、失敗した取引) は売買として扱わず、件数だけ数える。
+- 取引の組み立て (開始手順 改訂 1 §1・§2): ミントごとに、最初の買いで建て、保有中の買い増しは数えず、最初の売り (量にかかわらず) で手仕舞い。
+  手仕舞いの後の買いは新しい取引。
+- 価格は SOL 建て (損益は価格の比なので、USD でなくてよい)。notes に price_unit=SOL と書く。
+
+出力:
+- <出力の CSV>: 手仕舞い済みの紙の記録 (docs/T-029-gmgn-log-format.md の列、mode=paper・exit_style=source)
+- 標準出力: 候補ごとの件数、保有中の件数、14 日を超えた保有中の件 (時間切れの価格は手で記録が必要)、売買と扱わなかった取引の件数
+
+実行: python3 -I src/gmgn_rpc_reader.py <キャッシュ用ディレクトリ> <出力の CSV>
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+import pandas as pd
+
+RPC = "https://api.mainnet-beta.solana.com"
+START = pd.Timestamp("2026-12-07 15:11:59", tz="UTC")
+LEDGER = "data/gmgn_candidates_2026-12-07.csv"
+WSOL = "So11111111111111111111111111111111111111112"
+TIMEOUT_DAYS = 14
+SLEEP = 0.25          # 公開 RPC への負荷を抑える (1 秒に 4 件まで)
+MAX_RETRY = 5
+ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
+
+
+def rpc(method, params):
+    if method not in ALLOWED_METHODS:  # 読み取り専用の保証
+        raise ValueError(f"許可していないメソッド: {method}")
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    for i in range(MAX_RETRY):
+        req = urllib.request.Request(RPC, data=body, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                out = json.loads(r.read())
+            time.sleep(SLEEP)
+            if "error" in out:
+                raise RuntimeError(out["error"])
+            return out["result"]
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and i < MAX_RETRY - 1:
+                time.sleep(2 ** (i + 1))
+                continue
+            raise
+    raise RuntimeError("再試行の上限")
+
+
+def signatures_since(addr):
+    """START 以降の署名を、新しい順に全部たどってから古い順に返す (失敗した取引は除く)。"""
+    out, before = [], None
+    while True:
+        params = {"limit": 1000}
+        if before:
+            params["before"] = before
+        page = rpc("getSignaturesForAddress", [addr, params])
+        if not page:
+            break
+        stop = False
+        for s in page:
+            bt = s.get("blockTime")
+            if bt is None:
+                continue
+            if pd.Timestamp(bt, unit="s", tz="UTC") < START:
+                stop = True
+                break
+            if s.get("err") is None:
+                out.append(s["signature"])
+        if stop or len(page) < 1000:
+            break
+        before = page[-1]["signature"]
+    return out[::-1]
+
+
+def get_tx(sig, cache):
+    path = os.path.join(cache, sig + ".json")
+    if os.path.exists(path):
+        with open(path) as f:
+            return json.load(f)
+    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+                                      "commitment": "finalized"}])
+    if tx is not None:
+        with open(path, "w") as f:
+            json.dump(tx, f)
+    return tx
+
+
+def classify(tx, wallet):
+    """(kind, mint, sol_change, token_change) を返す。kind は buy / sell / other。"""
+    meta = tx.get("meta") or {}
+    if meta.get("err") is not None:
+        return "other", None, 0.0, 0.0
+    keys = [k["pubkey"] if isinstance(k, dict) else k for k in tx["transaction"]["message"]["accountKeys"]]
+    if wallet not in keys:
+        return "other", None, 0.0, 0.0
+    i = keys.index(wallet)
+    sol = (meta["postBalances"][i] - meta["preBalances"][i]) / 1e9
+    chg = {}
+    for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
+        for b in meta.get(side) or []:
+            if b.get("owner") != wallet:
+                continue
+            amt = float(b["uiTokenAmount"].get("uiAmountString") or 0)
+            chg[b["mint"]] = chg.get(b["mint"], 0.0) + sign * amt
+    sol += chg.pop(WSOL, 0.0)
+    moved = {m: v for m, v in chg.items() if abs(v) > 0}
+    if len(moved) != 1:
+        return "other", None, sol, 0.0
+    mint, q = next(iter(moved.items()))
+    if q > 0 and sol < 0:
+        return "buy", mint, sol, q
+    if q < 0 and sol > 0:
+        return "sell", mint, sol, q
+    return "other", mint, sol, q
+
+
+def build(events, cid):
+    """events: 時刻順の (time, kind, mint, sol, qty, sig)。手仕舞い済みの行と保有中の一覧を返す。"""
+    open_pos, rows, n = {}, [], 0
+    for t, kind, mint, sol, q, sig in events:
+        if kind == "buy" and mint not in open_pos:
+            open_pos[mint] = (t, -sol / q, sig)
+        elif kind == "sell" and mint in open_pos:
+            bt, bp, bsig = open_pos.pop(mint)
+            sp = sol / -q
+            n += 1
+            rows.append({"trade_id": f"{cid}-{bsig[:10]}", "mode": "paper", "source": cid, "exit_style": "source",
+                         "token": mint, "source_buy_time": bt, "source_buy_price": bp, "our_buy_time": bt,
+                         "our_buy_price": bp, "close_time": t, "source_sell_price": sp, "our_sell_price": sp,
+                         "exit_reason": "source_sold", "notes": f"price_unit=SOL; rpc buy={bsig} sell={sig}"})
+        # 保有中の買い増し・保有していないミントの売り (START より前に買った分) は数えない
+    return rows, open_pos
+
+
+def main():
+    cache, out_csv = sys.argv[1], sys.argv[2]
+    os.makedirs(cache, exist_ok=True)
+    led = pd.read_csv(LEDGER, dtype=str)
+    now = pd.Timestamp.now(tz="UTC")
+    all_rows = []
+    print(f"数え始め: {START}  実行時刻: {now}")
+    print("| 候補 | 署名 | 買い | 売り | 売買以外 | 手仕舞い済み | 保有中 | 14 日超の保有中 |")
+    print("|---|---|---|---|---|---|---|---|")
+    for _, r in led.iterrows():
+        sigs = signatures_since(r.full_address)
+        ev, cnt = [], {"buy": 0, "sell": 0, "other": 0}
+        for s in sigs:
+            tx = get_tx(s, cache)
+            if tx is None or tx.get("blockTime") is None:
+                cnt["other"] += 1
+                continue
+            t = pd.Timestamp(tx["blockTime"], unit="s", tz="UTC")
+            if t < START:
+                continue
+            kind, mint, sol, q = classify(tx, r.full_address)
+            cnt[kind] += 1
+            if kind != "other":
+                ev.append((t, kind, mint, sol, q, s))
+        ev.sort(key=lambda e: e[0])
+        rows, open_pos = build(ev, r.id)
+        late = [m for m, (bt, _, _) in open_pos.items() if now - bt > pd.Timedelta(days=TIMEOUT_DAYS)]
+        print(f"| {r.id} | {len(sigs)} | {cnt['buy']} | {cnt['sell']} | {cnt['other']} | {len(rows)} | "
+              f"{len(open_pos)} | {len(late)} |")
+        for m in late:
+            print(f"    時間切れの価格を手で記録: {r.id} {m} (建て {open_pos[m][0]})")
+        all_rows += rows
+    cols = ["trade_id", "mode", "source", "exit_style", "token", "source_buy_time", "source_buy_price",
+            "our_buy_time", "our_buy_price", "close_time", "source_sell_price", "our_sell_price",
+            "exit_reason", "notes"]
+    pd.DataFrame(all_rows, columns=cols).to_csv(out_csv, index=False)
+    print(f"\n手仕舞い済みの紙の記録 {len(all_rows)} 件 → {out_csv}")
+
+
+if __name__ == "__main__":
+    main()
