@@ -41,6 +41,7 @@ TIMEOUT_DAYS = 14
 SLEEP = 0.25          # 公開 RPC への負荷を抑える (1 秒に 4 件まで)
 MAX_RETRY = 5
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
+TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
 
 
 def rpc(method, params):
@@ -95,7 +96,7 @@ def get_tx(sig, cache):
     if os.path.exists(path):
         with open(path) as f:
             return json.load(f)
-    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": TX_VERSION,
                                       "commitment": "finalized"}])
     if tx is not None:
         with open(path, "w") as f:
