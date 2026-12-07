@@ -4,7 +4,9 @@
 様式: docs/T-029-gmgn-log-format.md
 データの取得はしない (もちが入力した CSV を読むだけ)。
 
-実行: python3 -I src/gmgn_summary.py <記録の CSV>
+実行: python3 -I src/gmgn_summary.py <記録の CSV> [手書きの行の CSV]
+手書きの行 (時間切れ・ラグ・訂正。results/T-029-paper-manual.csv) を渡すと、RPC の記録と結合する。
+同じ trade_id は手書きの行を優先する (Issue #72、もち承認 2026-12-07 15:39 UTC)。
 """
 import sys
 
@@ -22,8 +24,19 @@ REQUIRED = ["trade_id", "mode", "source", "exit_style", "token", "our_buy_time",
             "close_time", "our_sell_price"]
 
 
-def load(path):
+def merge_manual(d, m):
+    """手書きの行 m で、同じ trade_id の行を置き換え、ない trade_id は足す。"""
+    if m.trade_id.duplicated().any():
+        raise SystemExit(f"手書きの行で trade_id の重複: {sorted(m.trade_id[m.trade_id.duplicated()])}")
+    replaced = sorted(set(d.trade_id) & set(m.trade_id))
+    print(f"手書きの行: {len(m)} 件 (うち RPC の行を置き換え {len(replaced)} 件)")
+    return pd.concat([d[~d.trade_id.isin(m.trade_id)], m], ignore_index=True)
+
+
+def load(path, manual=None):
     d = pd.read_csv(path, dtype={"notes": str})
+    if manual:
+        d = merge_manual(d, pd.read_csv(manual, dtype={"notes": str}))
     miss = [c for c in REQUIRED if c not in d.columns]
     if miss:
         raise SystemExit(f"必須の列がない: {miss}")
@@ -38,9 +51,10 @@ def load(path):
         d[c] = pd.to_datetime(d[c], utc=True)
     if (d.close_time < d.our_buy_time).any():
         raise SystemExit(f"手仕舞いが入口より前: {list(d.trade_id[d.close_time < d.our_buy_time])}")
-    for c in ("our_buy_price", "our_sell_price"):
-        if (pd.to_numeric(d[c]) <= 0).any():
-            raise SystemExit(f"{c} に 0 以下の値")
+    if (pd.to_numeric(d.our_buy_price) <= 0).any():
+        raise SystemExit("our_buy_price に 0 以下の値")
+    if (pd.to_numeric(d.our_sell_price) < 0).any():   # 0 はラグ (運用ルールで価格 0 と決めている) なので許す
+        raise SystemExit("our_sell_price に負の値")
     live = d["mode"] == "live"
     for c in ("buy_sol", "sell_sol"):
         if c not in d.columns or d.loc[live, c].isna().any():
@@ -113,7 +127,7 @@ def pct(v):
 
 
 def main():
-    d = load(sys.argv[1])
+    d = load(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
     cost, note = paper_cost(d)
     d["net"] = net(d, cost)
     print(f"記録: {len(d)} 件 (void を除く)、期間 {d.close_time.min()} 〜 {d.close_time.max()}")
