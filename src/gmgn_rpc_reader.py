@@ -184,7 +184,7 @@ def main():
         print(f"| {r.id} | {len(sigs)} | {cnt['buy']} | {cnt['sell']} | {cnt['other']} | {len(rows)} | "
               f"{len(open_pos)} | {len(late)} |")
         for m in late:
-            print(f"    時間切れの価格を手で記録: {r.id} {m} (建て {open_pos[m][0]})")
+            print(f"    時間切れの価格を手で記録: trade_id={r.id}-{open_pos[m][2][:10]} {m} (建て {open_pos[m][0]})")
         all_rows += rows
     cols = ["trade_id", "mode", "source", "exit_style", "token", "source_buy_time", "source_buy_price",
             "our_buy_time", "our_buy_price", "close_time", "source_sell_price", "our_sell_price",
