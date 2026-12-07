@@ -1,0 +1,9 @@
+data: {'spot': {'bars': 4551, 'days': 761, 'days_lt6': 8, 'first': '2018-01-01 00:00:00+00:00', 'last': '2020-01-31 20:00:00+00:00'}, 'fut': {'bars': 9858, 'days': 1643, 'days_lt6': 0, 'first': '2020-01-01 00:00:00+00:00', 'last': '2024-06-30 20:00:00+00:00'}}
+premise: taken (k=0.6) >= 600
+[BASE] k=0.6: {'days': 2373, 'skip_d_prev_exit_late': 0, 'skip_a_no_open_bar': 1, 'skip_b_prev_day_incomplete': 9, 'sealed': 1, 'no_trigger': 1462, 'skip_c_entry_not_before_exit': 0, 'data_end': 0, 'long': 445, 'short': 455, 'taken': 900}
+    per_month=11.54 by_period={'2018-2019': 277, '2020-2024/06': 623} by_trigger_hour={0: 141, 4: 146, 8: 178, 12: 234, 16: 201} by_year={2018: 136, 2019: 141, 2020: 150, 2021: 143, 2022: 127, 2023: 131, 2024: 72}
+[plateau] k=0.48: {'days': 2373, 'skip_d_prev_exit_late': 0, 'skip_a_no_open_bar': 1, 'skip_b_prev_day_incomplete': 9, 'sealed': 1, 'no_trigger': 1258, 'skip_c_entry_not_before_exit': 0, 'data_end': 0, 'long': 545, 'short': 559, 'taken': 1104}
+    per_month=14.15 by_period={'2018-2019': 331, '2020-2024/06': 773} by_trigger_hour={0: 222, 4: 178, 8: 234, 12: 287, 16: 183} by_year={2018: 169, 2019: 162, 2020: 180, 2021: 185, 2022: 161, 2023: 159, 2024: 88}
+[plateau] k=0.72: {'days': 2373, 'skip_d_prev_exit_late': 0, 'skip_a_no_open_bar': 1, 'skip_b_prev_day_incomplete': 9, 'sealed': 1, 'no_trigger': 1644, 'skip_c_entry_not_before_exit': 0, 'data_end': 0, 'long': 356, 'short': 362, 'taken': 718}
+    per_month=9.21 by_period={'2018-2019': 219, '2020-2024/06': 499} by_trigger_hour={0: 95, 4: 108, 8: 131, 12: 201, 16: 183} by_year={2018: 107, 2019: 112, 2020: 121, 2021: 117, 2022: 98, 2023: 109, 2024: 54}
+premise met
