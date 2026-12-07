@@ -1,0 +1,13 @@
+data: {'spot': {'bars': 4551, 'days': 761, 'days_lt6': 8, 'first': '2018-01-01 00:00:00+00:00', 'last': '2020-01-31 20:00:00+00:00'}, 'fut': {'bars': 9858, 'days': 1643, 'days_lt6': 0, 'first': '2020-01-01 00:00:00+00:00', 'last': '2024-06-30 20:00:00+00:00'}}
+premise: taken (N7,H5, with stop) >= 160
+[BASE] N=7 H=5: {'setup': 360, 'busy': 79, 'no_trigger': 55, 'sealed': 1, 'data_end': 0, 'long': 108, 'short': 117, 'taken': 225} | lower_bound_taken(no stop)=212
+    by_period={'2018-2019': 68, '2020-2024/06': 157} by_year={2018: 36, 2019: 32, 2020: 33, 2021: 39, 2022: 35, 2023: 34, 2024: 16}
+[plateau] N=5 H=5: {'setup': 500, 'busy': 128, 'no_trigger': 100, 'sealed': 1, 'data_end': 0, 'long': 139, 'short': 132, 'taken': 271} | lower_bound_taken(no stop)=251
+    by_period={'2018-2019': 79, '2020-2024/06': 192} by_year={2018: 41, 2019: 38, 2020: 45, 2021: 46, 2022: 39, 2023: 43, 2024: 19}
+[plateau] N=9 H=5: {'setup': 280, 'busy': 61, 'no_trigger': 37, 'sealed': 0, 'data_end': 0, 'long': 84, 'short': 98, 'taken': 182} | lower_bound_taken(no stop)=167
+    by_period={'2018-2019': 58, '2020-2024/06': 124} by_year={2018: 31, 2019: 27, 2020: 29, 2021: 33, 2022: 27, 2023: 23, 2024: 12}
+[plateau] N=7 H=4: {'setup': 360, 'busy': 74, 'no_trigger': 55, 'sealed': 1, 'data_end': 0, 'long': 113, 'short': 117, 'taken': 230} | lower_bound_taken(no stop)=220
+    by_period={'2018-2019': 69, '2020-2024/06': 161} by_year={2018: 37, 2019: 32, 2020: 34, 2021: 42, 2022: 35, 2023: 34, 2024: 16}
+[plateau] N=7 H=6: {'setup': 360, 'busy': 90, 'no_trigger': 53, 'sealed': 1, 'data_end': 0, 'long': 106, 'short': 110, 'taken': 216} | lower_bound_taken(no stop)=199
+    by_period={'2018-2019': 65, '2020-2024/06': 151} by_year={2018: 34, 2019: 31, 2020: 33, 2021: 36, 2022: 35, 2023: 32, 2024: 15}
+premise met
