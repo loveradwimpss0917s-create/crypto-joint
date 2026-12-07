@@ -49,12 +49,22 @@ def load(path):
 
 
 def paper_cost(d):
+    """紙の往復コスト。開始手順 改訂 1 (docs/T-029-paper-start-rev1.md §4) により、
+    実弾のコピーを「元の売買価格」と比べて測る (遅れ・スリッページ・手数料をすべて含む)。
+    元の買値・売値の両方がある実弾の行 (コピーの実弾) が 10 件未満なら仮定の 5%。"""
     live = d[d["mode"] == "live"]
+    for c in ("source_buy_price", "source_sell_price"):
+        if c not in live.columns:
+            live = live.iloc[0:0]
+    if len(live):
+        live = live[pd.to_numeric(live.source_buy_price, errors="coerce").gt(0)
+                    & pd.to_numeric(live.source_sell_price, errors="coerce").gt(0)]
     if len(live) < LIVE_N_FOR_COST:
-        return PAPER_COST_DEFAULT, f"仮定 {PAPER_COST_DEFAULT:.1%} (実弾 {len(live)} 件 < {LIVE_N_FOR_COST})"
-    ratio = (live.sell_sol / live.buy_sol) / (live.our_sell_price / live.our_buy_price)
+        return PAPER_COST_DEFAULT, (f"仮定 {PAPER_COST_DEFAULT:.1%} (元の売買価格のある実弾のコピー "
+                                    f"{len(live)} 件 < {LIVE_N_FOR_COST})")
+    ratio = (live.sell_sol / live.buy_sol) / (live.source_sell_price.astype(float) / live.source_buy_price.astype(float))
     c = float(np.median(1 - ratio))
-    return c, f"実弾 {len(live)} 件から測った中央値 {c:.2%}"
+    return c, f"実弾のコピー {len(live)} 件を元の売買価格と比べた中央値 {c:.2%}"
 
 
 def net(d, cost):
