@@ -1,0 +1,23 @@
+数え始め: 2026-12-07 15:11:59+00:00  実行時刻: 2026-12-07 15:28:33.128486+00:00
+| 候補 | 署名 | 買い | 売り | 売買以外 | 手仕舞い済み | 保有中 | 14 日超の保有中 |
+|---|---|---|---|---|---|---|---|
+| C01 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C02 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C03 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C04 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C05 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C06 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C07 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| C08 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+Traceback (most recent call last):
+  File "/home/user/crypto-joint/src/gmgn_rpc_reader.py", line 193, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/crypto-joint/src/gmgn_rpc_reader.py", line 166, in main
+    tx = get_tx(s, cache)
+  File "/home/user/crypto-joint/src/gmgn_rpc_reader.py", line 98, in get_tx
+    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+                                      "commitment": "finalized"}])
+  File "/home/user/crypto-joint/src/gmgn_rpc_reader.py", line 57, in rpc
+    raise RuntimeError(out["error"])
+RuntimeError: {'code': -32015, 'message': 'Transaction version (1) is not supported by the requesting client. Please try the request again with the following configuration parameter: "maxSupportedTransactionVersion": 1'}
