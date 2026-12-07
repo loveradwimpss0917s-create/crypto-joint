@@ -1,0 +1,11 @@
+id,label,addr_prefix,full_address,added_at_utc,priority,followers,buys_per_day,avg_hold,realized_7d_sol,winrate_7d,notes
+C01,SwagMan,DXSR2ksW,DXSR2ksWVADqdJ4qGRiAMr89pxsis4oZuDymsve428oY,2026-12-07 14:36:12,high,24,6.9,13h,62.26,0.500,
+C02,JollyBouncingWolf,CAjVPz2C,CAjVPz2C9CnAQwHYqCxD58VvaKny2Z8dAx4tVJxvf56q,2026-12-07 14:36:12,high,46,9.3,6d,88.36,0.485,
+C03,chosen1,3PWFYrJo,3PWFYrJoZej6qmbzRSSyiPnhwvF7XphpgjD8rdekQ8MC,2026-12-07 14:36:12,normal,11,17.0,2h,42.67,0.409,
+C04,,B3WpmVSH,B3WpmVSHyiAoLt5DMNiZKYUgXSTxmAzNbYTpeG9DnZ51,2026-12-07 14:36:12,normal,12,17.1,5h,35.48,0.386,ウォレット年齢 8 日
+C05,,GNdWNLS7,GNdWNLS7emhFzc57tQSnu4zfjDcT2HZpeNPCRrUT44Dj,2026-12-07 14:36:12,normal,36,21.6,5h,23.92,0.316,
+C06,,D2rcDMoW,D2rcDMoWyayhMAPUdoHKoJz3syY6MHKm4hz4564jhetE,2026-12-07 14:36:12,high,95,7.6,21h,52.32,0.394,
+C07,bigman,5ef41XWp,5ef41XWpXgT6WhhLgfutMmuoMNCPnyyjuKTwxBoKX8Zr,2026-12-07 14:36:12,high,13,22.4,15h,29.04,0.406,購入 MC が相対的に大きい・残高 0 表示
+C08,,9BT5tb4q,9BT5tb4q2h4PgcXVdAVmpK4W5hzk7JKfC9APDd8uYwAq,2026-12-07 14:36:12,normal,32,9.9,2h,123.58,0.704,初期購入色が強い
+C09,DonWussy,94xpVAaL,94xpVAaLHg653UiW8R8HMuEKecy6Pw5eF1fDBMkcwzGa,2026-12-07 14:36:12,normal,1,12.6,6h,22.80,0.485,
+C10,,6CcGzGzL,6CcGzGzLDcwUkn6ziDr33n2ztp4D5Ah1a3HjLEwehDRp,2026-12-07 14:36:12,normal,11,8.7,2h,111.95,0.648,初期購入色が強い
