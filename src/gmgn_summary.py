@@ -1,0 +1,136 @@
+"""【Claude】T-029 GMGN の記録の集計。
+
+運用ルール: prereg/T-029-gmgn-operating-rules_2026-12-07.md
+様式: docs/T-029-gmgn-log-format.md
+データの取得はしない (もちが入力した CSV を読むだけ)。
+
+実行: python3 -I src/gmgn_summary.py <記録の CSV>
+"""
+import sys
+
+import numpy as np
+import pandas as pd
+
+PAPER_COST_DEFAULT = 0.05   # 実弾 10 件未満のときの紙の往復コスト (仮定)
+LIVE_N_FOR_COST = 10
+LOT_FRACTION = 0.05         # MaxDD (参考) の 1 件のロット = 元手の 5%
+BOOT_N, BOOT_SEED = 10_000, 0
+STAGE1 = {"n": 7, "ev": 0.03, "win": 0.60, "streak": 3}
+STAGE2_N = 30
+
+REQUIRED = ["trade_id", "mode", "source", "exit_style", "token", "our_buy_time", "our_buy_price",
+            "close_time", "our_sell_price"]
+
+
+def load(path):
+    d = pd.read_csv(path, dtype={"notes": str})
+    miss = [c for c in REQUIRED if c not in d.columns]
+    if miss:
+        raise SystemExit(f"必須の列がない: {miss}")
+    if d.trade_id.duplicated().any():
+        raise SystemExit(f"trade_id の重複: {sorted(d.trade_id[d.trade_id.duplicated()])}")
+    bad = sorted(set(d["mode"]) - {"live", "paper"})
+    if bad:
+        raise SystemExit(f"mode の値が不正: {bad}")
+    d["notes"] = d.get("notes", pd.Series("", index=d.index)).fillna("")
+    d = d[~d.notes.str.contains("void", case=False)].copy()
+    for c in ("our_buy_time", "close_time"):
+        d[c] = pd.to_datetime(d[c], utc=True)
+    if (d.close_time < d.our_buy_time).any():
+        raise SystemExit(f"手仕舞いが入口より前: {list(d.trade_id[d.close_time < d.our_buy_time])}")
+    for c in ("our_buy_price", "our_sell_price"):
+        if (pd.to_numeric(d[c]) <= 0).any():
+            raise SystemExit(f"{c} に 0 以下の値")
+    live = d["mode"] == "live"
+    for c in ("buy_sol", "sell_sol"):
+        if c not in d.columns or d.loc[live, c].isna().any():
+            raise SystemExit(f"実弾の行に {c} がない")
+    return d.sort_values("close_time").reset_index(drop=True)
+
+
+def paper_cost(d):
+    live = d[d["mode"] == "live"]
+    if len(live) < LIVE_N_FOR_COST:
+        return PAPER_COST_DEFAULT, f"仮定 {PAPER_COST_DEFAULT:.1%} (実弾 {len(live)} 件 < {LIVE_N_FOR_COST})"
+    ratio = (live.sell_sol / live.buy_sol) / (live.our_sell_price / live.our_buy_price)
+    c = float(np.median(1 - ratio))
+    return c, f"実弾 {len(live)} 件から測った中央値 {c:.2%}"
+
+
+def net(d, cost):
+    gross = d.our_sell_price / d.our_buy_price
+    paper = gross * (1 - cost) - 1
+    live = d.sell_sol / d.buy_sol - 1 if "sell_sol" in d.columns else paper
+    return np.where(d["mode"] == "live", live, paper)
+
+
+def max_streak(x):
+    best = cur = 0
+    for v in x:
+        cur = cur + 1 if v <= 0 else 0
+        best = max(best, cur)
+    return best
+
+
+def mdd_fixed_fraction(x):
+    eq = np.cumprod(np.r_[1.0, 1 + LOT_FRACTION * np.asarray(x)])
+    return float((eq / np.maximum.accumulate(eq) - 1).min())
+
+
+def boot_ci(x):
+    x = np.asarray(x)
+    if len(x) < 2:
+        return float("nan"), float("nan")
+    rng = np.random.default_rng(BOOT_SEED)
+    m = rng.choice(x, size=(BOOT_N, len(x)), replace=True).mean(axis=1)
+    return float(np.quantile(m, 0.025)), float(np.quantile(m, 0.975))
+
+
+def stats(x):
+    x = np.asarray(x, dtype=float)
+    lo, hi = boot_ci(x)
+    s = {"n": len(x), "ev": x.mean(), "med": np.median(x), "win": (x > 0).mean(), "streak": max_streak(x),
+         "best": x.max(), "worst": x.min(), "ev_ex_best": (x.sum() - x.max()) / (len(x) - 1) if len(x) > 1 else float("nan"),
+         "lo": lo, "hi": hi, "mdd": mdd_fixed_fraction(x)}
+    s["stage1"] = (s["n"] >= STAGE1["n"] and s["ev"] >= STAGE1["ev"] and s["win"] >= STAGE1["win"]
+                   and s["streak"] <= STAGE1["streak"])
+    s["stage2"] = s["n"] >= STAGE2_N and s["lo"] > 0
+    return s
+
+
+def pct(v):
+    return "—" if pd.isna(v) else f"{v * 100:+.1f}%"
+
+
+def main():
+    d = load(sys.argv[1])
+    cost, note = paper_cost(d)
+    d["net"] = net(d, cost)
+    print(f"記録: {len(d)} 件 (void を除く)、期間 {d.close_time.min()} 〜 {d.close_time.max()}")
+    print(f"紙の往復コスト: {note}\n")
+    print("| コピー元 | mode | 出口 | 件数 | EV | 95% 区間 | 中央値 | 勝率 | 最大連敗 | 最良 | 最悪 | 最良を除く EV | MaxDD (5%/件) | 試行開始 | 引き上げ |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for (src, mode, ex), g in d.groupby(["source", "mode", "exit_style"]):
+        s = stats(g.net)
+        print(f"| {src} | {mode} | {ex} | {s['n']} | {pct(s['ev'])} | {pct(s['lo'])} 〜 {pct(s['hi'])} | {pct(s['med'])} | "
+              f"{s['win'] * 100:.0f}% | {s['streak']} | {pct(s['best'])} | {pct(s['worst'])} | {pct(s['ev_ex_best'])} | "
+              f"{s['mdd'] * 100:.1f}% | {'○' if s['stage1'] else '×'} | {'○' if s['stage2'] else '×'} |")
+    p = d[d["mode"] == "paper"]
+    pair = p.pivot_table(index=["source", "token", "our_buy_time"], columns="exit_style", values="net", aggfunc="first")
+    if {"source", "D"} <= set(pair.columns):
+        pair = pair.dropna(subset=["source", "D"])
+        if len(pair):
+            diff = pair["D"] - pair["source"]
+            lo, hi = boot_ci(diff)
+            print(f"\n## 出口の比較 (紙、同じ入口の組 {len(pair)} 件): D − 元の出口 = 平均 {pct(diff.mean())} "
+                  f"(95% 区間 {pct(lo)} 〜 {pct(hi)})、D の方が良い組 {(diff > 0).mean() * 100:.0f}%")
+    live = d[d["mode"] == "live"]
+    if len(live):
+        fee_cols = [c for c in ("fee_platform_sol", "fee_priority_sol", "fee_jito_sol") if c in live.columns]
+        if fee_cols:
+            fees = live[fee_cols].sum(min_count=1)
+            print("\n## 実弾の手数料の合計 (SOL): " + "、".join(f"{c} {v:.4f}" for c, v in fees.items() if pd.notna(v)))
+
+
+if __name__ == "__main__":
+    main()
