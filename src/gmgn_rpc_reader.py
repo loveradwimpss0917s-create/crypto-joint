@@ -24,7 +24,9 @@
 
 実行: python3 -I src/gmgn_rpc_reader.py <キャッシュ用ディレクトリ> <出力の CSV>
 """
+import http.client
 import json
+import math
 import os
 import sys
 import time
@@ -40,7 +42,7 @@ WSOL = "So11111111111111111111111111111111111111112"
 TIMEOUT_DAYS = 14
 SLEEP = 0.5           # 公開 RPC への負荷を抑える (1 秒に 2 件まで。0.25 秒では 429 で停止したため、2026-12-08)
 MAX_RETRY = 8
-RETRY_CODES = {429, 502, 503, 504}   # 混雑・一時的な障害は待って再試行する
+RETRY_CODES = {429, 500, 502, 503, 504}   # 混雑・一時的な障害は待って再試行する
 BACKOFF_MAX = 120     # 1 回の待ちの上限 (秒)
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
 TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
@@ -50,10 +52,12 @@ MIN_BUY_SOL = 0.01  # 支払いがこれ未満の「買い」は売買以外 (�
 
 def backoff(err, i):
     """待つ秒数。相手が Retry-After (秒) を返せばそれに従い、なければ 2, 4, 8, ... 秒。どちらも BACKOFF_MAX まで。"""
-    ra = err.headers.get("Retry-After") if err.headers is not None else None
+    ra = err.headers.get("Retry-After") if err is not None and err.headers is not None else None
     try:
         wait = float(ra)
     except (TypeError, ValueError):
+        wait = 2 ** (i + 1)
+    if not math.isfinite(wait):   # nan・inf は指数の待ちに落とす
         wait = 2 ** (i + 1)
     return min(max(wait, 1.0), BACKOFF_MAX)
 
@@ -71,9 +75,15 @@ def rpc(method, params):
             if "error" in out:
                 raise RuntimeError(out["error"])
             return out["result"]
-        except urllib.error.HTTPError as e:
+        except urllib.error.HTTPError as e:   # URLError の子なので先に捕まえる
             if e.code in RETRY_CODES and i < MAX_RETRY - 1:
                 time.sleep(backoff(e, i))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
+            # 接続失敗・タイムアウト・読み取り中の切断。読み取り専用で冪等なので同じ上限で再試行する
+            if i < MAX_RETRY - 1:
+                time.sleep(backoff(None, i))
                 continue
             raise
     raise RuntimeError("再試行の上限")
