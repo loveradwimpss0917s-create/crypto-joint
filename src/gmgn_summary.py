@@ -19,9 +19,20 @@ LOT_FRACTION = 0.05         # MaxDD (参考) の 1 件のロット = 元手の 5
 BOOT_N, BOOT_SEED = 10_000, 0
 STAGE1 = {"n": 7, "ev": 0.03, "win": 0.60, "streak": 3}
 STAGE2_N = 30
+# 保有時間の基準 (prereg/T-029-hold-time-criterion_2026-12-07.md、判定 results/T-029-manual-hold-verdict.md)
+HOLD_K = 7                  # 最初の 7 件 (close_time、our_buy_time、trade_id の順)
+HOLD_N_MIN = 5.0            # 中央値がこれ未満 (分) なら「コピーできない型」→ 試行開始・引き上げの対象外
+HOLD_PLATEAU = (4.0, 5.0, 6.0)
 
 REQUIRED = ["trade_id", "mode", "source", "exit_style", "token", "our_buy_time", "our_buy_price",
             "close_time", "our_sell_price"]
+
+
+def check_columns(df, name):
+    """見出しに必須の列がそろっているか (手書きの列名の打ち間違いで、止まらずに集計が壊れるのを防ぐ)。"""
+    miss = [c for c in REQUIRED if c not in df.columns]
+    if miss:
+        raise SystemExit(f"{name}: 必須の列がない: {miss} (列名の打ち間違いを確認)")
 
 
 def merge_manual(d, m):
@@ -35,11 +46,11 @@ def merge_manual(d, m):
 
 def load(path, manual=None):
     d = pd.read_csv(path, dtype={"notes": str})
+    check_columns(d, path)
     if manual:
-        d = merge_manual(d, pd.read_csv(manual, dtype={"notes": str}))
-    miss = [c for c in REQUIRED if c not in d.columns]
-    if miss:
-        raise SystemExit(f"必須の列がない: {miss}")
+        m = pd.read_csv(manual, dtype={"notes": str})
+        check_columns(m, manual)
+        d = merge_manual(d, m)
     if d.trade_id.duplicated().any():
         raise SystemExit(f"trade_id の重複: {sorted(d.trade_id[d.trade_id.duplicated()])}")
     bad = sorted(set(d["mode"]) - {"live", "paper"})
@@ -47,6 +58,10 @@ def load(path, manual=None):
         raise SystemExit(f"mode の値が不正: {bad}")
     d["notes"] = d.get("notes", pd.Series("", index=d.index)).fillna("")
     d = d[~d.notes.str.contains("void", case=False)].copy()
+    blank = d[REQUIRED].isna().any(axis=1)
+    if blank.any():
+        cols = sorted({c for c in REQUIRED if d.loc[blank, c].isna().any()})
+        raise SystemExit(f"必須の項目が空の行: {list(d.trade_id[blank])} (空の列: {cols})")
     for c in ("our_buy_time", "close_time"):
         d[c] = pd.to_datetime(d[c], utc=True)
     if (d.close_time < d.our_buy_time).any():
@@ -122,8 +137,27 @@ def stats(x):
     return s
 
 
+def hold_gate(d):
+    """紙・exit_style=source の候補ごとに、最初の HOLD_K 件の保有時間 (分) の中央値と、基準の可否を返す。"""
+    p = d[(d["mode"] == "paper") & (d.exit_style == "source")].copy()
+    p["hold_min"] = (p.close_time - p.our_buy_time).dt.total_seconds() / 60
+    out = {}
+    for src, g in p.groupby("source"):
+        g = g.sort_values(["close_time", "our_buy_time", "trade_id"]).head(HOLD_K)
+        med = float(g.hold_min.median())
+        done = len(g) >= HOLD_K
+        out[src] = {"n": len(g), "med": med, "done": done,
+                    "under": {n: med < n for n in HOLD_PLATEAU},
+                    "excluded": done and med < HOLD_N_MIN}
+    return out
+
+
 def pct(v):
     return "—" if pd.isna(v) else f"{v * 100:+.1f}%"
+
+
+def mark(v):
+    return "対象外" if v is None else ("○" if v else "×")
 
 
 def main():
@@ -132,13 +166,23 @@ def main():
     d["net"] = net(d, cost)
     print(f"記録: {len(d)} 件 (void を除く)、期間 {d.close_time.min()} 〜 {d.close_time.max()}")
     print(f"紙の往復コスト: {note}\n")
+    gate = hold_gate(d)
     print("| コピー元 | mode | 出口 | 件数 | EV | 95% 区間 | 中央値 | 勝率 | 最大連敗 | 最良 | 最悪 | 最良を除く EV | MaxDD (5%/件) | 試行開始 | 引き上げ |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (src, mode, ex), g in d.groupby(["source", "mode", "exit_style"]):
         s = stats(g.net)
+        if mode == "paper" and ex == "source" and gate.get(src, {}).get("excluded"):
+            s["stage1"] = s["stage2"] = None   # 保有時間の基準で対象外 (Game の実弾と出口 D には当てはめない)
         print(f"| {src} | {mode} | {ex} | {s['n']} | {pct(s['ev'])} | {pct(s['lo'])} 〜 {pct(s['hi'])} | {pct(s['med'])} | "
               f"{s['win'] * 100:.0f}% | {s['streak']} | {pct(s['best'])} | {pct(s['worst'])} | {pct(s['ev_ex_best'])} | "
-              f"{s['mdd'] * 100:.1f}% | {'○' if s['stage1'] else '×'} | {'○' if s['stage2'] else '×'} |")
+              f"{s['mdd'] * 100:.1f}% | {mark(s['stage1'])} | {mark(s['stage2'])} |")
+    print(f"\n## 保有時間の基準 (紙・出口 source、最初の {HOLD_K} 件の保有の中央値。{HOLD_N_MIN:g} 分未満は試行開始・引き上げの対象外)")
+    print("| コピー元 | 件数 (最大 7) | 中央値 (分) | " + " | ".join(f"{n:g} 分未満" for n in HOLD_PLATEAU) + " | 判定 |")
+    print("|---|---|---|" + "---|" * len(HOLD_PLATEAU) + "---|")
+    for src, h in gate.items():
+        verdict = ("対象外 (コピーできない型)" if h["excluded"] else "基準を満たす") if h["done"] else f"未定 ({HOLD_K} 件未満)"
+        print(f"| {src} | {h['n']} | {h['med']:.2f} | " + " | ".join("該当" if h["under"][n] else "—" for n in HOLD_PLATEAU)
+              + f" | {verdict} |")
     p = d[d["mode"] == "paper"]
     pair = p.pivot_table(index=["source", "token", "our_buy_time"], columns="exit_style", values="net", aggfunc="first")
     if {"source", "D"} <= set(pair.columns):
