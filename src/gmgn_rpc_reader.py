@@ -38,12 +38,24 @@ START = pd.Timestamp("2026-12-07 15:11:59", tz="UTC")
 LEDGER = "data/gmgn_candidates_2026-12-07.csv"
 WSOL = "So11111111111111111111111111111111111111112"
 TIMEOUT_DAYS = 14
-SLEEP = 0.25          # 公開 RPC への負荷を抑える (1 秒に 4 件まで)
-MAX_RETRY = 5
+SLEEP = 0.5           # 公開 RPC への負荷を抑える (1 秒に 2 件まで。0.25 秒では 429 で停止したため、2026-12-08)
+MAX_RETRY = 8
+RETRY_CODES = {429, 502, 503, 504}   # 混雑・一時的な障害は待って再試行する
+BACKOFF_MAX = 120     # 1 回の待ちの上限 (秒)
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
 TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
 PROP_R = {"prop": 0.01, "prop_r0.8": 0.008, "prop_r1.2": 0.012}   # 比例売りの出口の打ち切り R と台地 (prereg/T-029-proportional-exit_2026-12-08.md)
 MIN_BUY_SOL = 0.01  # 支払いがこれ未満の「買い」は売買以外 (エアドロップ・送金の受け取りを除く。もちの判定 results/T-029-rpc-reader-verdict.md)。売りには下限なし
+
+
+def backoff(err, i):
+    """待つ秒数。相手が Retry-After (秒) を返せばそれに従い、なければ 2, 4, 8, ... 秒。どちらも BACKOFF_MAX まで。"""
+    ra = err.headers.get("Retry-After") if err.headers is not None else None
+    try:
+        wait = float(ra)
+    except (TypeError, ValueError):
+        wait = 2 ** (i + 1)
+    return min(max(wait, 1.0), BACKOFF_MAX)
 
 
 def rpc(method, params):
@@ -60,8 +72,8 @@ def rpc(method, params):
                 raise RuntimeError(out["error"])
             return out["result"]
         except urllib.error.HTTPError as e:
-            if e.code == 429 and i < MAX_RETRY - 1:
-                time.sleep(2 ** (i + 1))
+            if e.code in RETRY_CODES and i < MAX_RETRY - 1:
+                time.sleep(backoff(e, i))
                 continue
             raise
     raise RuntimeError("再試行の上限")
