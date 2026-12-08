@@ -42,6 +42,7 @@ SLEEP = 0.25          # 公開 RPC への負荷を抑える (1 秒に 4 件ま�
 MAX_RETRY = 5
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
 TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
+PROP_R = {"prop": 0.01, "prop_r0.8": 0.008, "prop_r1.2": 0.012}   # 比例売りの出口の打ち切り R と台地 (prereg/T-029-proportional-exit_2026-12-08.md)
 MIN_BUY_SOL = 0.01  # 支払いがこれ未満の「買い」は売買以外 (エアドロップ・送金の受け取りを除く。もちの判定 results/T-029-rpc-reader-verdict.md)。売りには下限なし
 
 
@@ -136,6 +137,48 @@ def classify(tx, wallet):
     return "other", mint, sol, q
 
 
+def mint_balances(tx, wallet, mint):
+    """取引の前後の、候補が持ち主のそのミントの残高 (pre, post)。"""
+    meta = tx.get("meta") or {}
+    out = []
+    for side in ("preTokenBalances", "postTokenBalances"):
+        out.append(sum(float(b["uiTokenAmount"].get("uiAmountString") or 0) for b in meta.get(side) or []
+                       if b.get("owner") == wallet and b.get("mint") == mint))
+    return tuple(out)
+
+
+def build_prop(events, cid, style, r_cut):
+    """比例売りの出口 (exit_style=prop*)。events: 時刻順の (time, kind, mint, sol, qty, sig, pre_bal, post_bal)。
+    kind が other の行は、そのミントの残高の動き (送金) として最大値の更新だけに使う。"""
+    open_pos, rows = {}, []
+    for t, kind, mint, sol, q, sig, pre, post in events:
+        p = open_pos.get(mint)
+        if kind == "buy" and p is None:
+            open_pos[mint] = {"t": t, "price": -sol / q, "sig": sig, "rem": 1.0, "sold": [], "peak": post}
+            continue
+        if p is None:
+            continue
+        p["peak"] = max(p["peak"], pre, post)
+        if kind != "sell":
+            continue   # 買い増し・送金は紙では何もしない (残高の最大値だけ更新)
+        f = min(1.0, -q / pre) if pre > 0 else 1.0
+        price = sol / -q
+        w = p["rem"] * f
+        if post <= r_cut * p["peak"]:
+            w = p["rem"]   # 残りが僅少 → 紙の残りも全部この売りで売ったとみなす
+        p["sold"].append((w, price, sig))
+        p["rem"] -= w
+        if p["rem"] <= 1e-12:
+            open_pos.pop(mint)
+            sp = sum(wi * pi for wi, pi, _ in p["sold"])
+            rows.append({"trade_id": f"{cid}-{p['sig'][:10]}-{style}", "mode": "paper", "source": cid,
+                         "exit_style": style, "token": mint, "source_buy_time": p["t"], "source_buy_price": p["price"],
+                         "our_buy_time": p["t"], "our_buy_price": p["price"], "close_time": t,
+                         "source_sell_price": sp, "our_sell_price": sp, "exit_reason": "source_sold",
+                         "notes": f"price_unit=SOL; R={r_cut:g}; sells={len(p['sold'])}; rpc buy={p['sig']} last_sell={sig}"})
+    return rows, open_pos
+
+
 def build(events, cid):
     """events: 時刻順の (time, kind, mint, sol, qty, sig)。手仕舞い済みの行と保有中の一覧を返す。"""
     open_pos, rows, n = {}, [], 0
@@ -161,11 +204,11 @@ def main():
     now = pd.Timestamp.now(tz="UTC")
     all_rows = []
     print(f"数え始め: {START}  実行時刻: {now}")
-    print("| 候補 | 署名 | 買い | 売り | 売買以外 | 手仕舞い済み | 保有中 | 14 日超の保有中 |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| 候補 | 署名 | 買い | 売り | 売買以外 | 手仕舞い済み | 保有中 | 14 日超の保有中 | prop 手仕舞い済み | prop 保有中 |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
     for _, r in led.iterrows():
         sigs = signatures_since(r.full_address)
-        ev, cnt = [], {"buy": 0, "sell": 0, "other": 0}
+        ev, bev, cnt = [], [], {"buy": 0, "sell": 0, "other": 0}
         for s in sigs:
             tx = get_tx(s, cache)
             if tx is None or tx.get("blockTime") is None:
@@ -178,19 +221,36 @@ def main():
             cnt[kind] += 1
             if kind != "other":
                 ev.append((t, kind, mint, sol, q, s))
+            if mint is not None:
+                bev.append((t, kind, mint, sol, q, s) + mint_balances(tx, r.full_address, mint))
         ev.sort(key=lambda e: e[0])
+        bev.sort(key=lambda e: e[0])
         rows, open_pos = build(ev, r.id)
+        prop_late = []
+        for style, r_cut in PROP_R.items():
+            prow, popen = build_prop(bev, r.id, style, r_cut)
+            all_rows += prow
+            if style == "prop":
+                n_prop, n_prop_open = len(prow), len(popen)
+                for m, p in popen.items():
+                    if now - p["t"] > pd.Timedelta(days=TIMEOUT_DAYS):
+                        done = 1 - p["rem"]
+                        avg = sum(wi * pi for wi, pi, _ in p["sold"]) / done if done > 0 else float("nan")
+                        prop_late.append(f"    時間切れ (prop): trade_id={r.id}-{p['sig'][:10]}-prop {m} (建て {p['t']}) "
+                              f"売れた割合 {done:.1%}・その加重平均 {avg:.3e} SOL・残り {p['rem']:.1%}")
         late = [m for m, (bt, _, _) in open_pos.items() if now - bt > pd.Timedelta(days=TIMEOUT_DAYS)]
         print(f"| {r.id} | {len(sigs)} | {cnt['buy']} | {cnt['sell']} | {cnt['other']} | {len(rows)} | "
-              f"{len(open_pos)} | {len(late)} |")
+              f"{len(open_pos)} | {len(late)} | {n_prop} | {n_prop_open} |")
         for m in late:
             print(f"    時間切れの価格を手で記録: trade_id={r.id}-{open_pos[m][2][:10]} {m} (建て {open_pos[m][0]})")
+        for line in prop_late:
+            print(line)
         all_rows += rows
     cols = ["trade_id", "mode", "source", "exit_style", "token", "source_buy_time", "source_buy_price",
             "our_buy_time", "our_buy_price", "close_time", "source_sell_price", "our_sell_price",
             "exit_reason", "notes", "buy_sol", "sell_sol"]   # buy_sol・sell_sol は紙なので空 (集計スクリプトとの互換のため)
     pd.DataFrame(all_rows, columns=cols).to_csv(out_csv, index=False)
-    print(f"\n手仕舞い済みの紙の記録 {len(all_rows)} 件 → {out_csv}")
+    print(f"\n手仕舞い済みの紙の記録 {len(all_rows)} 件 (source と prop の 3 通りの合計) → {out_csv}")
 
 
 if __name__ == "__main__":

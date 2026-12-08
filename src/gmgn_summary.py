@@ -23,6 +23,9 @@ STAGE2_N = 30
 HOLD_K = 7                  # 最初の 7 件 (close_time、our_buy_time、trade_id の順)
 HOLD_N_MIN = 5.0            # 中央値がこれ未満 (分) なら「コピーできない型」→ 試行開始・引き上げの対象外
 HOLD_PLATEAU = (4.0, 5.0, 6.0)
+# 比例売りの出口 (prereg/T-029-proportional-exit_2026-12-08.md): 判定に使うのは、登録のマージ以降に最初の買いがあった行だけ
+PROP_STYLES = ("prop", "prop_r0.8", "prop_r1.2")
+PROP_START = pd.Timestamp("2026-12-08 10:07:04", tz="UTC")   # PR #82 (事前登録) のマージ時刻
 
 REQUIRED = ["trade_id", "mode", "source", "exit_style", "token", "our_buy_time", "our_buy_price",
             "close_time", "our_sell_price"]
@@ -162,6 +165,10 @@ def mark(v):
 
 def main():
     d = load(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+    old = d.exit_style.isin(PROP_STYLES) & (d.our_buy_time < PROP_START)
+    if old.any():
+        print(f"比例売りの出口の行のうち、数え直しの開始 ({PROP_START}) より前の買い {int(old.sum())} 件は判定に使わない (参考)")
+        d = d[~old].reset_index(drop=True)
     cost, note = paper_cost(d)
     d["net"] = net(d, cost)
     print(f"記録: {len(d)} 件 (void を除く)、期間 {d.close_time.min()} 〜 {d.close_time.max()}")
@@ -171,8 +178,8 @@ def main():
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for (src, mode, ex), g in d.groupby(["source", "mode", "exit_style"]):
         s = stats(g.net)
-        if mode == "paper" and ex == "source" and gate.get(src, {}).get("excluded"):
-            s["stage1"] = s["stage2"] = None   # 保有時間の基準で対象外 (Game の実弾と出口 D には当てはめない)
+        if mode == "paper" and (ex == "source" or ex in PROP_STYLES) and gate.get(src, {}).get("excluded"):
+            s["stage1"] = s["stage2"] = None   # 保有時間の基準で対象外 (prop も同じ。Game の実弾と出口 D には当てはめない)
         print(f"| {src} | {mode} | {ex} | {s['n']} | {pct(s['ev'])} | {pct(s['lo'])} 〜 {pct(s['hi'])} | {pct(s['med'])} | "
               f"{s['win'] * 100:.0f}% | {s['streak']} | {pct(s['best'])} | {pct(s['worst'])} | {pct(s['ev_ex_best'])} | "
               f"{s['mdd'] * 100:.1f}% | {mark(s['stage1'])} | {mark(s['stage2'])} |")
