@@ -1,0 +1,4 @@
+id,label,addr_prefix,full_address,added_at_utc,priority,followers,buys_per_day,avg_hold,realized_7d_sol,winrate_7d,notes
+S02,,EKcDiT48,EKcDiT48hCe6wKY5hJ9gBBvZ6Y9JMJ75MWGivq5YMPuB,2026-12-09 12:21:49,,,,,,,ふるい通過 (results/T-029-screen-2026-12-08.csv、保有の中央値 481.3 分・手仕舞い 24 件)。PR #89 のマージで採用
+S05,,E6US2kcT,E6US2kcTnfaDpLHSRW6Rihu9ZSPzXrSsd3STnqe6wXPe,2026-12-09 12:21:49,,,,,,,ふるい通過 (results/T-029-screen-2026-12-08.csv、保有の中央値 124.4 分・手仕舞い 16 件)。PR #89 のマージで採用
+S15,,GJyhzLoZ,GJyhzLoZAxZHZGPvF3V1wsyGUnoGSQ55n6hN6nHv7W8B,2026-12-09 12:21:49,,,,,,,ふるい通過 (results/T-029-screen-2026-12-08.csv、保有の中央値 89.1 分・手仕舞い 7 件)。PR #89 のマージで採用
