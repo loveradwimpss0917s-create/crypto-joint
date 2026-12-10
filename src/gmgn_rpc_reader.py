@@ -5,7 +5,9 @@
 
 - 読み取り専用。秘密鍵・署名・送信は一切しない。使う RPC メソッドは getSignaturesForAddress と getTransaction だけ。
 - 接続先: https://api.mainnet-beta.solana.com (キーなし・公開)。
-- 数え始め: START (PR #77 のマージ時刻 2026-12-07 15:11:59 UTC) 以降のブロック時刻の取引だけ。
+- 数え始め: START 以降のブロック時刻の取引だけ。候補プールの入れ替え (prereg/T-029-candidate-screen_2026-12-08.md §4) で、
+  START = PR #89 のマージ時刻 2026-12-09 12:21:49 UTC、候補は data/gmgn_candidates_2026-12-09.csv (S02・S05・S15)。
+  入れ替え前 (C01〜C10、START = PR #77 のマージ時刻 2026-12-07 15:11:59 UTC) の記録は参考として results/ に残す。
 - 取得した取引の JSON はキャッシュ (引数のディレクトリ) に保存し、2 回目以降は取り直さない。記録は毎回キャッシュから作り直す (決定的)。
 
 売買の判定 (1 取引ごと、候補ウォレットの残高の変化から):
@@ -36,8 +38,8 @@ import urllib.request
 import pandas as pd
 
 RPC = "https://api.mainnet-beta.solana.com"
-START = pd.Timestamp("2026-12-07 15:11:59", tz="UTC")
-LEDGER = "data/gmgn_candidates_2026-12-07.csv"
+START = pd.Timestamp("2026-12-09 12:21:49", tz="UTC")   # PR #89 (ふるいの結果) のマージ時刻 = 候補プールの入れ替え。以前は 2026-12-07 15:11:59
+LEDGER = "data/gmgn_candidates_2026-12-09.csv"          # 新しい候補プール S02・S05・S15。以前は data/gmgn_candidates_2026-12-07.csv
 WSOL = "So11111111111111111111111111111111111111112"
 TIMEOUT_DAYS = 14
 SLEEP = 0.5           # 公開 RPC への負荷を抑える (1 秒に 2 件まで。0.25 秒では 429 で停止したため、2026-12-08)
