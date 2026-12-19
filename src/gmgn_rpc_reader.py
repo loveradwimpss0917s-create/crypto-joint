@@ -46,6 +46,7 @@ SLEEP = 0.5           # 公開 RPC への負荷を抑える (1 秒に 2 件ま�
 MAX_RETRY = 8
 RETRY_CODES = {429, 500, 502, 503, 504}   # 混雑・一時的な障害は待って再試行する
 BACKOFF_MAX = 120     # 1 回の待ちの上限 (秒)
+RETRY_RPC_ERRORS = {-32019}   # JSON-RPC エラーで再試行するのは -32019 (Failed to query long-term storage) だけ。待ちと上限は HTTP と同じ。使い切ったら全体を止める (Issue #72 もちの条件付き承認 2026-12-19)
 ALLOWED_METHODS = {"getSignaturesForAddress", "getTransaction"}
 TX_VERSION = 1      # 取引の形式 version 1 まで受け付ける (初回実行で version 1 の取引により停止したため。PR #78 の後の修正)
 PROP_R = {"prop": 0.01, "prop_r0.8": 0.008, "prop_r1.2": 0.012}   # 比例売りの出口の打ち切り R と台地 (prereg/T-029-proportional-exit_2026-12-08.md)
@@ -75,7 +76,13 @@ def rpc(method, params):
                 out = json.loads(r.read())
             time.sleep(SLEEP)
             if "error" in out:
-                raise RuntimeError(out["error"])
+                err = out["error"]
+                code = err.get("code") if isinstance(err, dict) else None
+                if code in RETRY_RPC_ERRORS and i < MAX_RETRY - 1:
+                    print(f"RPC_RETRY {code} {method} {i + 1}", file=sys.stderr, flush=True)   # 再試行回数を実行ログに残す
+                    time.sleep(backoff(None, i))
+                    continue
+                raise RuntimeError(err)
             return out["result"]
         except urllib.error.HTTPError as e:   # URLError の子なので先に捕まえる
             if e.code in RETRY_CODES and i < MAX_RETRY - 1:
